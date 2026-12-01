@@ -1,0 +1,22 @@
+# --- colcon build artifacts (regenerate with `colcon build`) ---
+build/
+install/
+log/
+
+# --- Vendored external packages (clone separately, see README "Software
+#     Prerequisites" / "Step 2" for the exact commands). The whole folder
+#     is ignored, including its nested .git, so these stay available
+#     locally for building without being tracked by this repo's git history. ---
+src/kiss-icp/
+src/sllidar_ros2/
+
+# --- Python / ROS2 clutter ---
+__pycache__/
+*.pyc
+*.pyo
+*.so
+
+# --- Editor / OS cruft ---
+*~
+.vscode/
+.DS_Store

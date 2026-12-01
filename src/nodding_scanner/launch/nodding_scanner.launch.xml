@@ -1,0 +1,80 @@
+<launch>
+  <!-- ==================================================================== -->
+  <!-- 1. ROBOT GEOMETRY ENGINE                                             -->
+  <!-- Loads the URDF and sets up coordinate transformations (TF)          -->
+  <!-- ==================================================================== -->
+  <node pkg="robot_state_publisher" exec="robot_state_publisher" name="robot_state_publisher">
+    <param name="robot_description" value="$(command 'cat $(find-pkg-share nodding_scanner)/urdf/nodding_lidar.urdf')"/>
+  </node>
+
+  <!-- ==================================================================== -->
+  <!-- 2. HARDWARE INTERFACES                                               -->
+  <!-- Launches the Arduino Bridge and the RPLIDAR A1 Driver                -->
+  <!-- ==================================================================== -->
+  <!-- Arduino Bridge (With Dynamic PC-Side Controls) -->
+  <node pkg="nodding_scanner" exec="arduino_bridge" name="arduino_bridge" output="screen">
+    <param name="serial_port" value="/dev/ttyUSB1"/>
+    <param name="frequency" value="0.063"/>
+    <param name="amplitude" value="40.0"/>
+    <param name="midpoint" value="85.0"/>
+    <param name="servo_stretch_factor" value="1.15"/>
+  </node>
+
+  <!-- RPLIDAR A1 Driver -->
+  <node pkg="sllidar_ros2" exec="sllidar_node" name="sllidar_node" output="screen">
+    <param name="serial_port" value="/dev/ttyUSB0"/>
+    <param name="serial_baudrate" value="115200"/>
+    <param name="frame_id" value="laser_link"/>
+  </node>
+
+  <!-- ==================================================================== -->
+  <!-- 3. DATA PROCESSING & POINT CLOUD ASSEMBLY                            -->
+  <!-- Transforms 2D LaserScans into stacked 3D point blocks                -->
+  <!-- ==================================================================== -->
+  <!-- 2D Scan to 3D Cloud Converter -->
+  <node pkg="pointcloud_to_laserscan" exec="laserscan_to_pointcloud_node" name="laserscan_to_pointcloud" output="screen">
+    <remap from="scan_in" to="/scan"/>
+    <remap from="cloud" to="/cloud_3d"/>
+    <param name="target_frame" value="base_link"/>
+  </node>
+
+  <!-- Point Cloud Assembler (Combines 1 second of nodding slices) -->
+  <node pkg="rtabmap_util" exec="point_cloud_assembler" name="point_cloud_assembler" output="screen">
+    <remap from="cloud" to="/cloud_3d"/>
+    <remap from="assembled_cloud" to="/assembled_cloud"/>
+    <param name="fixed_frame_id" value="base_link"/>
+    <param name="assembling_time" value="1.0"/>
+  </node>
+
+  <!-- ==================================================================== -->
+  <!-- 4. SLAM & ODOMETRY CALCULATIONS                                      -->
+  <!-- Computes relative spatial motion and compiles the global 3D map     -->
+  <!-- ==================================================================== -->
+  <!-- ICP Odometry Tracker -->
+  <node pkg="rtabmap_odom" exec="icp_odometry" name="icp_odometry" output="screen"
+        args="--Odom/GuessMotion true --Icp/Strategy 0 --Icp/PointToPlane false">
+    <param name="frame_id" value="base_link"/>
+    <param name="subscribe_scan" value="false"/>
+    <param name="subscribe_scan_cloud" value="true"/>
+    <param name="approx_sync" value="true"/>
+    <remap from="scan_cloud" to="/assembled_cloud"/>
+    <remap from="scan" to="/fake_scan"/>
+    
+    <!-- Changed type parameters to 'str' to fix launch evaluation -->
+    <param name="Odom/ResetCountdown" type="str" value="1"/>
+    <param name="Icp/CorrespondenceRatio" type="str" value="0.1"/>
+  </node>
+
+  <!-- RTAB-Map SLAM Core -->
+  <node pkg="rtabmap_slam" exec="rtabmap" name="rtabmap" output="screen"
+        args="--delete_db_on_start --Reg/Strategy 1 --Icp/Strategy 0 --Icp/PointToPlane false --RGBD/NeighborLinkRefining true --Kp/MaxFeatures -1 --Grid/3D true">
+    <param name="frame_id" value="base_link"/>
+    <param name="subscribe_depth" value="false"/>
+    <param name="subscribe_rgb" value="false"/>
+    <param name="subscribe_scan" value="false"/>
+    <param name="subscribe_scan_cloud" value="true"/>
+    <param name="approx_sync" value="true"/>
+    <remap from="scan_cloud" to="/assembled_cloud"/>
+    <remap from="scan" to="/fake_scan"/>
+  </node>
+</launch>

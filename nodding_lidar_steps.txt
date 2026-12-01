@@ -1,0 +1,27 @@
+
+## terminal 1 ##
+:~/nodding_lidar$ ros2 run nodding_scanner arduino_bridge
+
+## terminal 2 ##
+ros2 run sllidar_ros2 sllidar_node   --ros-args   -p serial_port:=/dev/ttyUSB0   -p serial_baudrate:=115200   -p frame_id:=laser_link
+
+## terminal 3 ##
+~/nodding_lidar$ ros2 run robot_state_publisher robot_state_publisher --ros-args -p robot_description:="$(cat src/nodding_scanner/urdf/nodding_lidar.urdf)"
+
+## terminal 4 ##
+ros2 run rtabmap_util point_cloud_assembler --ros-args     -r cloud:=/cloud_3d     -r assembled_cloud:=/assembled_cloud     -p fixed_frame_id:=base_link     -p assembling_time:=1.0
+
+## terminal 5 ##
+ros2 run pointcloud_to_laserscan laserscan_to_pointcloud_node --ros-args     -r scan_in:=/scan     -r cloud:=/cloud_3d     -p target_frame:=base_link
+
+## terminal 6 ##
+ ros2 run rtabmap_odom icp_odometry     --Odom/GuessMotion true     --Icp/Strategy 0     --Icp/PointToPlane false     --ros-args     -p frame_id:=base_link     -p subscribe_scan:=false     -p subscribe_scan_cloud:=true     -p approx_sync:=true     -r scan_cloud:=/assembled_cloud     -r scan:=/fake_scan
+
+## terminal 7 ##
+ros2 run rtabmap_slam rtabmap     --delete_db_on_start     --Reg/Strategy 1     --Icp/Strategy 0     --Icp/PointToPlane false     --RGBD/NeighborLinkRefining true     --Kp/MaxFeatures -1     --Grid/3D true     --ros-args     -p frame_id:=base_link     -p subscribe_depth:=false     -p subscribe_rgb:=false     -p subscribe_scan:=false     -p subscribe_scan_cloud:=true     -p approx_sync:=true     -r scan_cloud:=/assembled_cloud     -r scan:=/fake_scan
+ or
+
+instead of terminal 6 & 7
+ ros2 launch kiss_icp odometry.launch.py     topic:=/assembled_cloud     frame:=base_link
+
+
